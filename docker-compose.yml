@@ -18,25 +18,75 @@ services:
     networks:
       - laravel_network
 
-  phpmyadmin:
-    image: phpmyadmin/phpmyadmin
-    container_name: yandex_reviews_phpmyadmin
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: yandex_reviews_app
     restart: unless-stopped
-    environment:
-      PMA_HOST: mysql
-      PMA_PORT: 3306
-      PMA_USER: root
-      PMA_PASSWORD: root_password
-      UPLOAD_LIMIT: 100M
-    ports:
-      - "8080:80"
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+      - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini
     networks:
       - laravel_network
     depends_on:
       - mysql
+      - redis
+
+  webserver:
+    image: nginx:alpine
+    container_name: yandex_reviews_webserver
+    restart: unless-stopped
+    ports:
+      - "8089:80"
+      - "443:443"
+    volumes:
+      - ./:/var/www
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d/
+    networks:
+      - laravel_network
+    depends_on:
+      - app
+
+  redis:
+    image: redis:alpine
+    container_name: yandex_reviews_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - laravel_network
+
+  node:
+    image: node:18-alpine
+    container_name: yandex_reviews_node
+    working_dir: /var/www
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./:/var/www
+    command: >
+      sh -c "
+        npm install &&
+        npm run dev -- --host 0.0.0.0
+      "
+    networks:
+      - laravel_network
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+      - VITE_HOST=0.0.0.0
+      - VITE_PORT=5173
+    stdin_open: true
+    tty: true
 
 volumes:
   mysql_data:
+    driver: local
+  redis_data:
     driver: local
 
 networks:
